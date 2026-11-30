@@ -20,7 +20,8 @@ EXEMPT_ENDPOINTS = {
     "auth.refresh",
     "auth.logout",
     "email_confirmation.confirm_email",
-    "health.health_check",
+    "health.home",
+    "health.health",
 }
 
 

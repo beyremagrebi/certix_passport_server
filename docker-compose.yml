@@ -1,4 +1,3 @@
-
 services:
   db:
     image: postgres:17-alpine
@@ -40,6 +39,78 @@ services:
         else
           echo "Database $$POSTGRES_DB already exists."
         fi
+
+  user-service:
+    build:
+      context: ./services/user-service
+      dockerfile_inline: |
+        FROM python:3.14-slim
+
+        WORKDIR /app
+
+        RUN pip install --no-cache-dir poetry==2.5.1
+
+        COPY pyproject.toml poetry.lock ./
+
+        RUN poetry config virtualenvs.create false && poetry install --only main --no-interaction --no-ansi --no-root
+
+        COPY src/ ./src/
+        COPY migrations/ ./migrations/
+
+        ENV PYTHONPATH=/app/src
+
+        EXPOSE 8001
+
+        CMD ["flask", "--app", "app", "run", "--host=0.0.0.0", "--port=8001"]
+    container_name: certix-user-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      PORT: 8001
+    ports:
+      - "8001:8001"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  passport-service:
+    build:
+      context: ./services/passport-service
+      dockerfile_inline: |
+        FROM python:3.11-slim
+
+        WORKDIR /app
+
+        RUN pip install --no-cache-dir poetry==2.5.1
+
+        COPY pyproject.toml poetry.lock ./
+
+        RUN poetry config virtualenvs.create false && poetry install --only main --no-interaction --no-ansi --no-root
+
+        COPY src/ ./src/
+
+        ENV PYTHONPATH=/app/src
+
+        EXPOSE 8003
+
+        CMD ["flask", "--app", "app", "run", "--host=0.0.0.0", "--port=8003"]
+    container_name: certix-passport-service
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      PORT: 8003
+      USER_SERVICE_URL: http://user-service:8001
+      ACHIEVEMENT_SERVICE_URL: http://achievement-service:8002
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-2.0}
+      HTTP_MAX_RETRIES: ${HTTP_MAX_RETRIES:-2}
+    ports:
+      - "8003:8003"
+    depends_on:
+      user-service:
+        condition: service_started
+    restart: unless-stopped
 
   gateway:
     image: nginx:alpine

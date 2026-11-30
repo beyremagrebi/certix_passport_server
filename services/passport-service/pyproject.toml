@@ -1,0 +1,27 @@
+[project]
+name = "passport-service"
+version = "0.1.0"
+description = "Certix Passport Service - Aggregates user profile and achievement data"
+authors = [{ name = "Beyrem Agrebi", email = "beyrem@example.com" }]
+requires-python = ">=3.11,<4.0"
+dependencies = [
+    "flask (>=3.0,<4.0)",
+    "flask-jwt-extended (>=4.7,<5.0)",
+    "pydantic (>=2.5,<3.0)",
+    "python-dotenv (>=1.0,<2.0)",
+    "httpx (>=0.27,<1.0)",
+    "tenacity (>=8.2,<9.0)",
+]
+
+[tool.poetry]
+packages = [{ include = "app", from = "src" }]
+
+[project.optional-dependencies]
+dev = [
+    "pytest (>=7.4,<8.0)",
+    "ruff (>=0.5,<1.0)",
+]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

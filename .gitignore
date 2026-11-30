@@ -1,11 +1,17 @@
 .vscode/
+AGENTS.md
 
 .env
 **/.env
 __pycache__/
 *.py[cod]
 .venv/
+venv/
 dist/
 build/
-poetry.lock
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 **/storage/
