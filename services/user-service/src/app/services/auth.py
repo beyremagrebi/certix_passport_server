@@ -1,6 +1,4 @@
 from sqlalchemy.exc import IntegrityError
-import re
-import secrets
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
@@ -13,6 +11,7 @@ from app.models.user_role import UserRole
 from app.models.refresh_token import RefreshToken
 from app.repositories.user_repository import UserRepository
 from app.services.email_confirmation import EmailConfirmationService
+from app.services.public_slug import PublicSlugService
 
 
 class AuthError(Exception):
@@ -22,14 +21,7 @@ class AuthError(Exception):
 
 
 class AuthService:
-    @staticmethod
-    def _generate_public_slug(first_name: str, last_name: str) -> str:
-        base = re.sub(
-            r"[^a-z0-9]+",
-            "-",
-            f"{first_name}-{last_name}".lower(),
-        ).strip("-")
-        return f"{base[:60]}-{secrets.token_hex(8)}"
+    REGISTRATION_MAX_ATTEMPTS = 3
 
     @staticmethod
     def _store_refresh_token(token: str, user_id: int) -> None:
@@ -44,25 +36,41 @@ class AuthService:
         db.session.add(refresh_token)
 
     @staticmethod
+    def _create_student(data: dict) -> User:
+        """Persist a new student that owns a unique public slug."""
+        for _ in range(AuthService.REGISTRATION_MAX_ATTEMPTS):
+            user = User(
+                email=data["email"],
+                first_name=data["first_name"],
+                last_name=data["last_name"],
+                role=UserRole.STUDENT,
+                public_slug=PublicSlugService.generate_unique(
+                    data["first_name"], data["last_name"]
+                ),
+            )
+            user.set_password(data["password"])
+
+            try:
+                return UserRepository.create(user)
+            except IntegrityError as exc:
+                db.session.rollback()
+                if UserRepository.get_by_email(data["email"]) is not None:
+                    raise AuthError("Email already registered.", 409) from exc
+                # Otherwise a concurrent request took this slug first:
+                # loop again with a freshly generated one.
+
+        raise AuthError(
+            "Registration could not be completed. Please try again.", 503
+        )
+
+    @staticmethod
     def register(data: dict) -> dict:
         if UserRepository.get_by_email(data["email"]):
             raise AuthError("Email already registered.", 409)
 
-        user = User(
-            email=data["email"],
-            first_name=data["first_name"],
-            last_name=data["last_name"],
-            role=UserRole.STUDENT,
-            public_slug=AuthService._generate_public_slug(
-                data["first_name"],
-                data["last_name"],
-            ),
-        )
-        user.set_password(data["password"])
-
         try:
             # Save user first so user.id is available.
-            UserRepository.create(user)
+            user = AuthService._create_student(data)
 
             EmailConfirmationService.create_and_send(user)
 
@@ -91,6 +99,11 @@ class AuthService:
                 "Please confirm your email address before logging in.", 403
             )
 
+        # Checked after the password so the message never reveals whether
+        # an account exists to someone who does not know its password.
+        if not user.is_active:
+            raise AuthError("This account has been deactivated.", 403)
+
         access_token = create_access_token(identity=str(user.id))
         refresh_token = create_refresh_token(identity=str(user.id))
 
@@ -111,6 +124,8 @@ class AuthService:
                 "email": user.email,
                 "first_name": user.first_name,
                 "last_name": user.last_name,
+                "is_active": user.is_active,
+                "slug": user.public_slug,
             },
         }
 
@@ -126,6 +141,10 @@ class AuthService:
 
             if old_token is None or old_token.revoked:
                 raise AuthError("Invalid or revoked refresh token.", 401)
+
+            user = UserRepository.get_by_id(int(user_id))
+            if user is None or not user.is_active:
+                raise AuthError("This account has been deactivated.", 403)
 
             old_token.revoked = True
 

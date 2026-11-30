@@ -30,24 +30,6 @@ class User(BaseModel):
         String(255),
         nullable=False,
     )
-    public_slug: Mapped[str] = mapped_column(
-        String(80),
-        unique=True,
-        index=True,
-        nullable=False,
-    )
-    is_active: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=True,
-        server_default=true(),
-    )
-    email_confirmed: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=False,
-        server_default=false(),
-    )
     email_confirmed: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -79,6 +61,27 @@ class User(BaseModel):
     )
     github_url: Mapped[str | None] = mapped_column(
         String(255), nullable=True
+    )
+    # Generated once at registration and never changed afterwards, so shared
+    # links and printed QR codes keep working even if the name is edited.
+    public_slug: Mapped[str] = mapped_column(
+        String(80),
+        unique=True,
+        index=True,
+        nullable=False,
+    )
+    public_link_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=true(),
+    )
+    # False = deactivated by an admin: the member can no longer log in.
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=true(),
     )
 
     def set_password(self, password: str) -> None:

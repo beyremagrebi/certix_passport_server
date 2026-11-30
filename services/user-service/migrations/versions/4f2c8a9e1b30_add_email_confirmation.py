@@ -20,7 +20,7 @@ def upgrade():
             sa.Column(
                 "email_confirmed",
                 sa.Boolean(),
-                server_default=sa.true(),
+                server_default=sa.false(),
                 nullable=False,
             )
         )

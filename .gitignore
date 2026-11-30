@@ -9,4 +9,3 @@ dist/
 build/
 poetry.lock
 **/storage/
-*AGENTS
